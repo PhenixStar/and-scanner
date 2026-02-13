@@ -253,12 +253,18 @@ export class OCRService extends Observable {
     }
 
     async ocrImage({ dataType, imagePath, language = this.mLanguages, onProgress }: { language?: string; imagePath: string; onProgress?: (progress: number) => void; dataType?: string }) {
+        if (!imagePath || imagePath.trim() === '') {
+            throw new Error('imagePath is required for OCR processing');
+        }
+        if (!File.exists(imagePath)) {
+            throw new Error(`imagePath does not exist: ${imagePath}`);
+        }
         // TODO: do we need to apply colorMatrix to image before doing OCR?
         let dataPath = this.currentDataPath;
         if (dataType) {
             dataPath = path.join(this.baseDataPath, dataType);
         }
-        DEV_LOG && console.log('ocrImage', dataPath, language);
+        DEV_LOG && console.log(TAG, 'ocrImage', dataPath, language, imagePath);
 
         return ocrDocumentFromFile(
             imagePath,
@@ -296,6 +302,10 @@ export class OCRService extends Observable {
             }
         }
         if (toDownload.length) {
+            if (!confirmDownload) {
+                DEV_LOG && console.log(TAG, 'no confirmDownload callback provided, skipping download of', toDownload);
+                return false;
+            }
             const result = await confirmDownload(toDownload);
             if (result) {
                 if (!networkService.connected) {
@@ -354,9 +364,12 @@ export class OCRService extends Observable {
                 this.mDownloadedLanguages.push(lang);
                 ApplicationSettings.setString(`tesseract_data_${this.mDataType}`, JSON.stringify(this.mDownloadedLanguages));
             } catch (error) {
+                // Remove partially downloaded file so user can retry cleanly
                 if (File.exists(destinationFile)) {
                     File.fromPath(destinationFile).remove();
                 }
+                // Sync downloaded languages state so already-completed downloads are preserved
+                this.updateDownloadedLanguages();
                 throw wrapNativeHttpException(error, requestParams);
             }
         }

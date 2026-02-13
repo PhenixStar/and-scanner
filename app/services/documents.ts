@@ -9,7 +9,7 @@ import { DocFolder, Document, IDocFolder, OCRDocument, OCRPage, Page, Tag } from
 import { EVENT_DOCUMENT_DELETED, SETTINGS_ROOT_DATA_FOLDER } from '~/utils/constants';
 import { groupByArray } from '@shared/utils';
 import DatabaseInterface from 'kiss-orm/dist/Databases/DatabaseInterface';
-import QueryIdentifier from 'kiss-orm/dist/Queries/QueryIdentifier';
+
 export const sql = SqlQuery.createFromTemplateString;
 
 let dataFolder: Folder;
@@ -123,26 +123,24 @@ export class FolderRepository extends BaseRepository<DocFolder, IDocFolder> {
     }
     async existsById(itemId: string) {
         const result = await this.exists({
-            where: sql`id = ${new QueryIdentifier(itemId)}`
+            where: sql`id = ${itemId}`
         });
         return result;
     }
 
     async findFolders(rootFolder?: DocFolder) {
+        const likePattern = rootFolder ? escapeLike(rootFolder.name) + '/%' : null;
+        const postfix = rootFolder
+            ? sql`LEFT JOIN DocumentsFolders df ON f.id = df.folder_id
+                WHERE f.name LIKE ${likePattern} ESCAPE '\\'
+                GROUP BY f.id`
+            : sql`LEFT JOIN DocumentsFolders df ON f.id = df.folder_id
+                GROUP BY f.id`;
         const folders = await this.search({
-            select: sql`f.*, 
+            select: sql`f.*,
 COUNT(df.document_id) AS count`,
             from: sql`Folder f`,
-            postfix: new SqlQuery([
-                `
-                LEFT JOIN DocumentsFolders df ON f.id = df.folder_id`,
-                rootFolder
-                    ? `
-                WHERE f.name LIKE "${rootFolder.name}/%"`
-                    : ``,
-                `
-                GROUP BY f.id;`
-            ])
+            postfix
         });
 
         // there we group folders but first component like test/test
@@ -173,9 +171,12 @@ COUNT(df.document_id) AS count`,
             .flat();
     }
     async findFolderById(id: number) {
+        if (!Number.isFinite(id)) {
+            return undefined;
+        }
         return (
             await this.search({
-                select: sql`f.*, 
+                select: sql`f.*,
 COUNT(pf.document_id) AS count`,
                 from: sql`Folder f`,
                 where: sql`f.id = ${id}`,
@@ -543,40 +544,52 @@ export class DocumentRepository extends BaseRepository<OCRDocument, Document> {
     }
     async existsById(itemId: string) {
         const result = await this.exists({
-            where: sql`id = ${new QueryIdentifier(itemId)}`
+            where: sql`id = ${itemId}`
         });
         return result;
     }
     async findDocuments({ filter, folder, omitThoseWithFolders = false, order = 'id DESC' }: { filter?: string; folder?: DocFolder; omitThoseWithFolders?: boolean; order?: string } = {}) {
+        // validate folder ID to reject NaN/Infinity
+        if (folder && !Number.isFinite(folder.id)) {
+            return [];
+        }
+        // whitelist allowed ORDER BY columns and directions to prevent injection
+        const ALLOWED_ORDER_COLUMNS = ['id', 'createdDate', 'modifiedDate', 'name', 'nameSearch', '_synced'];
+        const ALLOWED_ORDER_DIRS = ['ASC', 'DESC'];
+        const orderParts = order.split(/\s+/);
+        const orderCol = ALLOWED_ORDER_COLUMNS.includes(orderParts[0]) ? orderParts[0] : 'id';
+        const orderDir = orderParts[1] && ALLOWED_ORDER_DIRS.includes(orderParts[1].toUpperCase()) ? orderParts[1].toUpperCase() : 'DESC';
+        const separator = FOLDERS_SEPARATOR;
+
         const args = {
-            select: new SqlQuery([
-                `d.*,
-            group_concat(f.id, '${FOLDERS_SEPARATOR}') AS folders`
-            ]),
+            select: sql`d.*,
+            group_concat(f.id, ${separator}) AS folders`,
             from: sql`Document d`,
-            orderBy: new SqlQuery([`d.${order}`]),
+            orderBy: new SqlQuery([`d.${orderCol} ${orderDir}`]),
             groupBy: sql`d.id`
         } as any;
 
-        const foldersPostfix = `LEFT JOIN 
+        const foldersPostfix = sql`LEFT JOIN
     DocumentsFolders df ON d.id = df.document_id
-LEFT JOIN 
+LEFT JOIN
     Folder f ON df.folder_id = f.id`;
 
         if (filter?.length || folder) {
             if (filter?.length) {
                 const normalizedFilter = normalizeSearchString(filter);
                 const escaped = escapeLike(normalizedFilter);
-                const where = `p.nameSearch LIKE '%${escaped}%' OR d.nameSearch LIKE '%${escaped}%' OR p.ocrDataSearch LIKE '%${escaped}%'`;
+                const likePattern = '%' + escaped + '%';
                 if (folder) {
+                    const folderId = folder.id;
                     args.postfix = sql` LEFT JOIN Page p ON p.document_id = d.id `;
-                    args.where = new SqlQuery([`df.folder_id = ${folder.id} AND (${where})`]);
+                    args.where = sql`df.folder_id = ${folderId} AND (p.nameSearch LIKE ${likePattern} ESCAPE '\\' OR d.nameSearch LIKE ${likePattern} ESCAPE '\\' OR p.ocrDataSearch LIKE ${likePattern} ESCAPE '\\')`;
                 } else {
                     args.postfix = sql` LEFT JOIN Page p ON p.document_id = d.id `;
-                    args.where = new SqlQuery([where]);
+                    args.where = sql`p.nameSearch LIKE ${likePattern} ESCAPE '\\' OR d.nameSearch LIKE ${likePattern} ESCAPE '\\' OR p.ocrDataSearch LIKE ${likePattern} ESCAPE '\\'`;
                 }
             } else {
-                args.where = new SqlQuery([`df.folder_id = ${folder.id}`]);
+                const folderId = folder.id;
+                args.where = sql`df.folder_id = ${folderId}`;
             }
             args.postfix = new SqlQuery((args.postfix ? [args.postfix] : []).concat([foldersPostfix]));
         } else {
@@ -765,20 +778,29 @@ export class DocumentsService extends Observable {
                 documents.map((d) => d.id)
             );
 
+        const failedDeletes: { id: string; error: any }[] = [];
         await doInBatch<OCRDocument, void>(
             documents,
             async (d: OCRDocument) => {
                 const id = d.id;
-                DEV_LOG && console.log('deleteDocument', id);
-                await Promise.all(d.pages.map((p) => this.pageRepository.delete(p)));
-                await this.documentRepository.delete(d);
-                await d.removeFromFolder();
-                await d.removeFromDisk();
-                // we notify on each delete so that UI updates fast
-                documentsService.notify({ eventName: EVENT_DOCUMENT_DELETED, documents: [d], folders: d.folders } as DocumentDeletedEventData);
+                try {
+                    DEV_LOG && console.log('deleteDocument', id);
+                    await Promise.all((d.pages || []).map((p) => this.pageRepository.delete(p)));
+                    await this.documentRepository.delete(d);
+                    await d.removeFromFolder();
+                    await d.removeFromDisk();
+                    // we notify on each delete so that UI updates fast
+                    documentsService.notify({ eventName: EVENT_DOCUMENT_DELETED, documents: [d], folders: d.folders } as DocumentDeletedEventData);
+                } catch (error) {
+                    console.error('deleteDocuments: failed to delete document', id, error, error.stack);
+                    failedDeletes.push({ id, error });
+                }
             },
             1
         );
+        if (failedDeletes.length > 0) {
+            console.error('deleteDocuments: failed to delete', failedDeletes.length, 'of', documents.length, 'documents:', failedDeletes.map((f) => f.id).join(', '));
+        }
         // await this.documentRepository.delete(model);
         // await Promise.all(documents.map((d) => Promise.all(d.pages.map((p) => this.pageRepository.delete(p)).concat(this.documentRepository.delete(d), d.removeFromFolder()))));
         // await OCRDocument.delete(docs.map((d) => d.id));
@@ -796,7 +818,7 @@ export class DocumentsService extends Observable {
     }
 
     async saveDocument(doc: OCRDocument) {
-        this.documentRepository.update(doc);
+        await this.documentRepository.update(doc);
         // doc.save();
     }
 }

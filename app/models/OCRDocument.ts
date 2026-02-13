@@ -169,7 +169,7 @@ export class OCRDocument extends Observable implements Document {
         const doc = new OCRDocument(id);
         Object.assign(doc, {
             extra: isString(extra) ? JSON.parse(extra as any as string) : extra,
-            pages: pages.map((p) => OCRPage.fromJSON(p)),
+            pages: (pages || []).map((p) => OCRPage.fromJSON(p)),
             ...others
         });
         return doc;
@@ -177,7 +177,17 @@ export class OCRDocument extends Observable implements Document {
 
     static async createDocument(pagesData?: PageData[], folder?: DocFolder, attributes = {}) {
         const date = Date.now();
-        const docId = date + '';
+        let docId = date + '';
+        // Guard against ID collision: if a document with this ID already exists, append random suffix
+        try {
+            const existing = await documentsService.documentRepository.get(docId);
+            if (existing) {
+                docId = date + '_' + Math.random().toString(36).substring(2, 8);
+                DEV_LOG && console.log('createDocument: ID collision detected, using', docId);
+            }
+        } catch (err) {
+            // Document not found is expected -- no collision
+        }
         const name = getFormatedDateForFilename(date, ApplicationSettings.getString(SETTINGS_DOCUMENT_NAME_FORMAT, DOCUMENT_NAME_FORMAT), false);
         // DEV_LOG && console.log('createDocument', docId);
         const doc = await documentsService.documentRepository.createDocument({ id: docId, name, ...(folder ? { folders: [folder.id] } : {}), ...attributes } as any);
@@ -193,7 +203,7 @@ export class OCRDocument extends Observable implements Document {
         return documentsService.dataFolder.getFolder(this.id);
     }
 
-    async addPage(pageData: PageData, index: number = this.pages.length) {
+    async addPage(pageData: PageData, index: number = this.pages?.length ?? 0) {
         const docId = this.id;
         const dataFolderPath = documentsService.dataFolder.path;
         const docData = documentsService.dataFolder.getFolder(docId);
@@ -220,7 +230,7 @@ export class OCRDocument extends Observable implements Document {
             let baseName = sourceImagePath
                 .split(SEPARATOR)
                 .pop()
-                .replace(/%[a-zA-Z\d]{2}/, '');
+                .replace(/%[a-zA-Z\d]{2}/g, '');
             if (!baseName.endsWith(IMG_FORMAT)) {
                 baseName += '.' + IMG_FORMAT;
             }
@@ -304,7 +314,7 @@ export class OCRDocument extends Observable implements Document {
                         .replace(/%2F/g, SEPARATOR) // for Android SAF paths
                         .split(SEPARATOR)
                         .pop()
-                        .replace(/%[a-zA-Z\d]{2}/, '');
+                        .replace(/%[a-zA-Z\d]{2}/g, '');
                     DEV_LOG && console.log('baseName', baseName);
                     if (!baseName.endsWith(imageExportSettings.imageFormat)) {
                         baseName += '.' + imageExportSettings.imageFormat;
@@ -361,7 +371,7 @@ export class OCRDocument extends Observable implements Document {
     }
 
     async deletePage(pageIndex: number) {
-        if (pageIndex < 0 || pageIndex >= this.pages.length) {
+        if (!this.pages || pageIndex < 0 || pageIndex >= this.pages.length) {
             return;
         }
         const removed = this.pages.splice(pageIndex, 1);
@@ -384,8 +394,8 @@ export class OCRDocument extends Observable implements Document {
     }
 
     async ocrPage({ dataPath, language, onProgress, pageIndex }: { language: string; pageIndex: number; onProgress?: (progress: number) => void; dataPath: string }) {
-        const page = this.pages[pageIndex];
-        if (!page.imagePath) {
+        const page = this.pages?.[pageIndex];
+        if (!page?.imagePath) {
             return;
         }
 
@@ -413,7 +423,7 @@ export class OCRDocument extends Observable implements Document {
 
     async updatePage(pageIndex, data: Partial<Page>, imageUpdated = false, saveDoc = true) {
         //compute diff update
-        const page = this.pages[pageIndex];
+        const page = this.pages?.[pageIndex];
         if (page) {
             DEV_LOG && console.log('updatePage', pageIndex, JSON.stringify(data), page.toString());
             if (Object.keys(data).length === 0) {
@@ -430,6 +440,10 @@ export class OCRDocument extends Observable implements Document {
         DEV_LOG && console.log('updatePage done', pageIndex);
     }
     async movePage(oldIndex: any, newIndex: any) {
+        if (!this.pages || oldIndex < 0 || oldIndex >= this.pages.length || newIndex < 0 || newIndex >= this.pages.length) {
+            DEV_LOG && console.log('movePage: index out of bounds', oldIndex, newIndex, this.pages?.length);
+            return;
+        }
         // first we need to find the new pageIndex
         // let pageIndex;
         // if (newIndex === 0) {
@@ -456,7 +470,7 @@ export class OCRDocument extends Observable implements Document {
     }
     getObservablePages() {
         if (!this.#observables) {
-            const { pages } = this;
+            const pages = this.pages || [];
             this.#observables = new ObservableArray(pages);
             // const handler = (event: EventData & { pageIndex: number }) => {
             //     this.#observables.setItem(event.pageIndex, this.#observables.getItem(event.pageIndex));
@@ -469,15 +483,17 @@ export class OCRDocument extends Observable implements Document {
 
     async save(data: Partial<OCRDocument> = {}, updateModifiedDate = false, notify = true) {
         DEV_LOG && console.log('OCRDocument', 'save', JSON.stringify(data), updateModifiedDate, notify);
-        if (data.pagesOrder) {
+        if (data.pagesOrder && this.pages) {
             this.pages = this.pages.sort(function (a, b) {
                 return data.pagesOrder.indexOf(a.id) - data.pagesOrder.indexOf(b.id);
             });
             if (this.#observables) {
                 this.#observables.splice(0, this.pages.length, ...this.pages);
             }
-        } else {
+        } else if (this.pages) {
             data.pagesOrder = this.pages.map((p) => p.id);
+        } else {
+            data.pagesOrder = data.pagesOrder || [];
         }
         await documentsService.documentRepository.update(this, data, updateModifiedDate);
         if (notify) {
@@ -504,7 +520,11 @@ export class OCRDocument extends Observable implements Document {
     }
 
     async updatePageCrop(pageIndex: number, quad: Quad) {
-        const page = this.pages[pageIndex];
+        const page = this.pages?.[pageIndex];
+        if (!page || !page.imagePath || !page.sourceImagePath) {
+            DEV_LOG && console.log('updatePageCrop: missing page or image paths', this.id, pageIndex);
+            return;
+        }
         DEV_LOG && console.log('updatePageCrop', this.id, pageIndex, quad, page.imagePath);
         const file = File.fromPath(page.imagePath);
         const imageExportSettings = getImageExportSettings();
@@ -517,6 +537,10 @@ export class OCRDocument extends Observable implements Document {
             compressFormat,
             compressQuality: imageExportSettings.imageQuality
         });
+        if (!images?.length) {
+            DEV_LOG && console.log('updatePageCrop: cropDocumentFromFile returned empty result', this.id, pageIndex);
+            return;
+        }
         const image = images[0];
         const croppedImagePath = page.imagePath;
         // const croppedImagePath = page.imagePath;
@@ -541,7 +565,7 @@ export class OCRDocument extends Observable implements Document {
         // recycleImages(images);
     }
     async updatePageTransforms(pageIndex: number, transforms: string, optionalUpdates = {}) {
-        const page = this.pages[pageIndex];
+        const page = this.pages?.[pageIndex];
         if (!page || !page.imagePath) {
             return;
         }
@@ -556,6 +580,9 @@ export class OCRDocument extends Observable implements Document {
                 },
                 false
             );
+        } else if (!page.sourceImagePath) {
+            DEV_LOG && console.log('updatePageTransforms: missing sourceImagePath', this.id, pageIndex);
+            return;
         } else {
             const compressFormat = page.sourceImagePath.toLowerCase().endsWith('.png') ? 'png' : imageExportSettings.imageFormat;
             const images = await cropDocumentFromFile(page.sourceImagePath, [page.crop], {

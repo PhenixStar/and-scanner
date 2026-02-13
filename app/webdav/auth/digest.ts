@@ -52,12 +52,24 @@ export function generateDigestAuthHeader(options, digest: DigestContext): string
     return `Digest ${authHeader.join(', ')}`;
 }
 
+let nonceCounter = 0;
+
+/**
+ * Generates a nonce for digest authentication.
+ * TODO: Replace with platform CSPRNG (java.security.SecureRandom on Android,
+ * SecRandomCopyBytes on iOS) for cryptographically secure random values.
+ */
 function makeNonce(): string {
-    let uid = '';
-    for (let i = 0; i < NONCE_SIZE; ++i) {
+    nonceCounter++;
+    const timestamp = Date.now().toString(16);
+    let uid = timestamp;
+    for (let i = uid.length; i < NONCE_SIZE; ++i) {
         uid = `${uid}${NONCE_CHARS[Math.floor(Math.random() * NONCE_CHARS.length)]}`;
     }
-    return uid;
+    // Mix in counter to guarantee uniqueness across rapid calls
+    const counterHex = nonceCounter.toString(16).padStart(4, '0');
+    uid = counterHex + uid.slice(counterHex.length);
+    return uid.slice(0, NONCE_SIZE);
 }
 
 export function parseDigestAuth(response: Response, _digest: DigestContext): boolean {

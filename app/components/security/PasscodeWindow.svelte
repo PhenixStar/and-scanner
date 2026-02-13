@@ -143,10 +143,10 @@
         passCodeConfirmationArray = [];
         updateMessage();
     }
-    function setState(state: State) {
-        if (state !== state) {
-            state = state;
-            switch (state) {
+    function setState(newState: State) {
+        if (state !== newState) {
+            state = newState;
+            switch (newState) {
                 case State.CurrentPasswordQuery:
                     passCodeArray = [];
                     break;

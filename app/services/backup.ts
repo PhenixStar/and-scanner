@@ -7,6 +7,7 @@ import { DocumentsService } from './documents';
 import { copyFolderContent } from '~/utils/file';
 import { DocFolder } from '~/models/OCRDocument';
 
+const TAG = 'BackupService';
 const BACKUP_FILENAME_PREFIX = `${__APP_ID__}_backup_`;
 
 export class BackupService {
@@ -39,8 +40,11 @@ export class BackupService {
                 nURL = NSURL.fileURLWithPathIsDirectory(outputZipPath, true);
                 nURL.startAccessingSecurityScopedResource();
             }
-            await zip({ directory: tempBackupDir.path, archive: outputZipPath, keepParent: false });
-            nURL?.stopAccessingSecurityScopedResource();
+            try {
+                await zip({ directory: tempBackupDir.path, archive: outputZipPath, keepParent: false });
+            } finally {
+                nURL?.stopAccessingSecurityScopedResource();
+            }
 
             await tempBackupDir.remove();
 
@@ -53,8 +57,10 @@ export class BackupService {
         }
     }
 
-    static async restoreBackup(documentsService: DocumentsService, zipPath: string): Promise<void> {
+    static async restoreBackup(documentsService: DocumentsService, zipPath: string): Promise<{ skippedDocuments: number; skippedFolders: number }> {
         const tempRestoreDir = knownFolders.temp().getFolder(`restore_${Date.now()}`);
+        let skippedDocuments = 0;
+        let skippedFolders = 0;
 
         try {
             await unzip({ archive: zipPath, directory: tempRestoreDir.path });
@@ -65,13 +71,14 @@ export class BackupService {
                 for (const folderData of foldersData) {
                     try {
                         const existing = await documentsService.folderRepository.existsById(folderData.id);
-                        DEV_LOG && console.log('existing', existing);
                         if (existing) {
+                            skippedFolders++;
+                            DEV_LOG && console.log(TAG, 'skipping existing folder', folderData.id);
                             continue;
                         }
                         await documentsService.folderRepository.create(folderData);
                     } catch (error) {
-                        DEV_LOG && console.error('Error creating folder:', error);
+                        DEV_LOG && console.error(TAG, 'error creating folder:', error);
                     }
                 }
             }
@@ -81,12 +88,17 @@ export class BackupService {
                 const docDirs = await backupDataFolder.getEntities();
                 for (const docDir of docDirs) {
                     if (docDir instanceof Folder) {
-                        await this.restoreDocument(documentsService, docDir);
+                        const wasSkipped = await this.restoreDocument(documentsService, docDir);
+                        if (wasSkipped) {
+                            skippedDocuments++;
+                        }
                     }
                 }
             }
 
+            DEV_LOG && console.log(TAG, 'restore complete, skipped documents:', skippedDocuments, 'skipped folders:', skippedFolders);
             await tempRestoreDir.remove();
+            return { skippedDocuments, skippedFolders };
         } catch (error) {
             if (Folder.exists(tempRestoreDir.path)) {
                 await tempRestoreDir.remove();
@@ -95,18 +107,22 @@ export class BackupService {
         }
     }
 
-    private static async restoreDocument(documentsService: DocumentsService, docFolder: Folder): Promise<void> {
+    /**
+     * Restores a single document from a backup folder.
+     * Returns true if the document was skipped (already exists), false otherwise.
+     */
+    private static async restoreDocument(documentsService: DocumentsService, docFolder: Folder): Promise<boolean> {
         const dataFile = docFolder.getFile(DOCUMENT_DATA_FILENAME);
         if (!File.exists(dataFile.path)) {
-            return;
+            return false;
         }
 
         const docData = JSON.parse(dataFile.readTextSync());
         const { db_version, folders, pages, ...docProps } = docData;
         const existing = await documentsService.documentRepository.existsById(docProps.id);
-        DEV_LOG && console.log('existing', existing);
         if (existing) {
-            return;
+            DEV_LOG && console.log(TAG, 'skipping existing document', docProps.id);
+            return true;
         }
         try {
             const doc = await documentsService.documentRepository.createDocument({
@@ -131,8 +147,9 @@ export class BackupService {
                 folder = await documentsService.folderRepository.get(folders[0]);
             }
             documentsService.notify({ eventName: EVENT_DOCUMENT_ADDED, doc, folder });
+            return false;
         } catch (error) {
-            DEV_LOG && console.error('Error restoring document:', docProps.id, error);
+            DEV_LOG && console.error(TAG, 'error restoring document:', docProps.id, error);
             throw error;
         }
     }

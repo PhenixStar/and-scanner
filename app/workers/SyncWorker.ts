@@ -37,6 +37,7 @@ import {
 } from '~/utils/constants';
 import { recycleImages } from '~/utils/images';
 import { basename } from '~/utils/path';
+import { findArrayDiffs } from '~/utils/sync-utils';
 
 const context: Worker = self as any;
 
@@ -53,30 +54,6 @@ export const SERVICES_TYPE_MAP: { [key in SYNC_TYPES]: typeof BaseSyncService } 
 const TAG = '[SyncWorker]';
 const OLD_SETTINGS_KEY = 'webdav_config';
 DEV_LOG && console.log(TAG, 'main');
-
-function findArrayDiffs<S, T>(array1: S[], array2: T[], compare: (a: S, b: T) => boolean) {
-    const union: S[] = [];
-    array1 = Array.from(array1);
-    array2 = Array.from(array2);
-    for (let i = 0; i < array1.length; i++) {
-        const a = array1[i];
-        for (let j = 0; j < array2.length; j++) {
-            const b = array2[j];
-            if (compare(a, b)) {
-                union.push(a);
-                array1.splice(i, 1);
-                array2.splice(j, 1);
-                i--;
-                break;
-            }
-        }
-    }
-    return {
-        toBeAdded: array2,
-        toBeDeleted: array1,
-        union
-    };
-}
 
 export default class SyncWorker extends BaseWorker {
     constructor(protected context) {

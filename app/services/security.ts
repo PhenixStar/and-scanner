@@ -150,12 +150,13 @@ export default class SecurityService extends Observable {
             this.storedPassword = r.passcode;
             return true;
         }
+        showSnack({ message: l('wrong_passcode') });
         return false;
     }
     showingPasscodeWindow = false;
     async showPasscodeWindow(options?: PasscodeWindowOptions): Promise<{ passcode: string; oldPasscode?: string; validated?: boolean }> {
         if (this.showingPasscodeWindow) {
-            return;
+            return Promise.reject(new Error('Passcode window already showing'));
         }
         try {
             this.showingPasscodeWindow = true;

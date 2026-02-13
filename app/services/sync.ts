@@ -20,37 +20,16 @@ import {
     SETTINGS_SYNC_SERVICES
 } from '~/utils/constants';
 import type SyncWorker from '~/workers/SyncWorker';
+import { findArrayDiffs } from '~/utils/sync-utils';
 import { DocumentAddedEventData, DocumentDeletedEventData, DocumentEvents, DocumentPagesAddedEventData, DocumentUpdatedEventData, FolderUpdatedEventData, documentsService } from './documents';
 import { SYNC_TYPES, SyncType, getRemoteDeleteDocumentSettingsKey } from './sync/types';
 import { WebdavDataSyncOptions } from './sync/WebdavDataSyncService';
 
+export { findArrayDiffs };
+
 export const syncServicesStore = writable([]);
 
 const SETTINGS_KEY = 'webdav_config';
-
-export function findArrayDiffs<S, T>(array1: S[], array2: T[], compare: (a: S, b: T) => boolean) {
-    const union: S[] = [];
-    array1 = Array.from(array1);
-    array2 = Array.from(array2);
-    for (let i = 0; i < array1.length; i++) {
-        const a = array1[i];
-        for (let j = 0; j < array2.length; j++) {
-            const b = array2[j];
-            if (compare(a, b)) {
-                union.push(a);
-                array1.splice(i, 1);
-                array2.splice(j, 1);
-                i--;
-                break;
-            }
-        }
-    }
-    return {
-        toBeAdded: array2,
-        toBeDeleted: array1,
-        union
-    };
-}
 
 export const SERVICES_SYNC_TITLES: { [key in SYNC_TYPES]: string } = {
     webdav_image: lc('webdav_server'),
@@ -102,14 +81,19 @@ export class SyncService extends BaseWorkerHandler<SyncWorker> {
 
         // DEV_LOG && console.info('worker event', documentsService.id, eventData.eventName, eventData.target, !!eventData.object, Object.keys(eventData));
         if (eventData.target === 'documentsService') {
-            if (eventData.doc) {
-                eventData.doc = OCRDocument.fromJSON(eventData.doc);
-            }
-            if (eventData.documents) {
-                eventData.documents = eventData.documents.map((d) => OCRDocument.fromJSON(d));
-            }
-            if (eventData.pages) {
-                eventData.pages = eventData.pages.map((d) => OCRPage.fromJSON(d));
+            try {
+                if (eventData.doc) {
+                    eventData.doc = OCRDocument.fromJSON(eventData.doc);
+                }
+                if (eventData.documents) {
+                    eventData.documents = eventData.documents.map((d) => OCRDocument.fromJSON(d));
+                }
+                if (eventData.pages) {
+                    eventData.pages = eventData.pages.map((d) => OCRPage.fromJSON(d));
+                }
+            } catch (deserializationError) {
+                DEV_LOG && console.error('SyncService', 'onWorkerEvent deserialization failed', deserializationError);
+                return;
             }
             if (eventData.object?.id === eventData.doc?.id) {
                 eventData.object = eventData.doc;
@@ -140,6 +124,11 @@ export class SyncService extends BaseWorkerHandler<SyncWorker> {
                 const key = getRemoteDeleteDocumentSettingsKey(service as any);
                 const documentsToDeleteOnRemote = JSON.parse(ApplicationSettings.getString(key, '[]'));
                 documentsToDeleteOnRemote.push(...event.documents.map((d) => d.id));
+                // Cap stored delete IDs to prevent unbounded growth
+                const MAX_DELETE_IDS = 1000;
+                if (documentsToDeleteOnRemote.length > MAX_DELETE_IDS) {
+                    documentsToDeleteOnRemote.splice(0, documentsToDeleteOnRemote.length - MAX_DELETE_IDS);
+                }
                 ApplicationSettings.setString(key, JSON.stringify(documentsToDeleteOnRemote));
             });
         this.sendDataEvent(event);
@@ -252,8 +241,12 @@ export class SyncService extends BaseWorkerHandler<SyncWorker> {
         documentsService.off(EVENT_FOLDER_UPDATED, this.sendDataEvent, this);
         documentsService.off(EVENT_FOLDER_ADDED, this.sendDataEvent, this);
         if (this.syncRunning) {
-            // if sync is running wait for it to be finished
-            await new Promise((resolve) => this.once(EVENT_SYNC_STATE, resolve));
+            // if sync is running wait for it to be finished, but timeout after 10s to avoid hanging forever
+            const STOP_TIMEOUT_MS = 10000;
+            await Promise.race([
+                new Promise((resolve) => this.once(EVENT_SYNC_STATE, resolve)),
+                new Promise((resolve) => setTimeout(resolve, STOP_TIMEOUT_MS))
+            ]);
         }
         this.worker?.stop();
         this.worker = null;
@@ -325,7 +318,7 @@ export class SyncService extends BaseWorkerHandler<SyncWorker> {
                 undefined,
                 false,
                 0,
-                { db: documentsService.db.db.db }
+                { db: documentsService.db?.db?.db }
             );
         } catch (error) {
             DEV_LOG && console.error(error);
