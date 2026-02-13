@@ -110,7 +110,8 @@
         "@nativescript/core": "8.9.9",
         "merge-properties-files": "1.1.6",
         "mini-css-extract-plugin": "2.9.4",
-        "svelte-loader": "3.2.4"
+        "svelte-loader": "3.2.4",
+        "webpack-cli": "5"
     },
     "commitlint": {
         "extends": [
