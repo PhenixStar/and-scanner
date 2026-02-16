@@ -277,7 +277,7 @@ export class SearchService extends Observable {
         // This uses the database search which already searches OCR content
         return this.search({
             filter: text,
-            folder,
+            folder: options.folder,
             limit: options.limit
         }).then((result) => result.documents);
     }
