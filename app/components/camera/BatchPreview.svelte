@@ -4,6 +4,7 @@
     import { showError } from '@shared/utils/showError';
     import { Template } from '@nativescript-community/svelte-native/components';
     import { NativeViewElementNode } from '@nativescript-community/svelte-native/dom';
+    import { showBottomSheet } from '@nativescript-community/ui-material-bottomsheet/svelte';
     import CActionBar from '~/components/common/CActionBar.svelte';
     import PageIndicator from '~/components/common/PageIndicator.svelte';
     import SelectedIndicator from '~/components/common/SelectedIndicator.svelte';
@@ -14,11 +15,13 @@
         DEFAULT_NB_COLUMNS_VIEW,
         DEFAULT_NB_COLUMNS_VIEW_LANDSCAPE,
         SETTINGS_NB_COLUMNS_VIEW,
-        SETTINGS_NB_COLUMNS_VIEW_LANDSCAPE
+        SETTINGS_NB_COLUMNS_VIEW_LANDSCAPE,
+        TRANSFORMS_SPLIT
     } from '~/utils/constants';
     import { colors, fontScale, isLandscape, screenHeightDips, screenWidthDips } from '~/variables';
     import { closeModal } from '@nativescript-community/svelte-native';
     import { confirm } from '@nativescript-community/ui-material-dialogs';
+    import { MatricesTypes } from '~/utils/color_matrix';
 
     const rowMargin = 8;
 
@@ -208,6 +211,11 @@
     // Handle selection toolbar actions
     $: selectionToolbarOptions = [
         {
+            icon: 'mdi-auto-fix',
+            id: 'transform',
+            label: lc('transform_images')
+        },
+        {
             icon: 'mdi-select-all',
             id: 'select_all',
             label: lc('select_all')
@@ -231,6 +239,9 @@
                 } else {
                     selectAll();
                 }
+                break;
+            case 'transform':
+                await transformSelectedPages();
                 break;
             case 'delete':
                 await deleteSelectedPages();
@@ -269,6 +280,58 @@
         try {
             // Return special value to indicate user wants to add more pages
             closeModal(null);
+        } catch (err) {
+            showError(err);
+        }
+    }
+
+    // Transform selected pages
+    async function transformSelectedPages() {
+        try {
+            const TransformPagesBottomSheet = (await import('~/components/common/TransformPagesBottomSheet.svelte')).default;
+            const updateOptions = await showBottomSheet({
+                view: TransformPagesBottomSheet,
+                skipCollapsedState: true
+            });
+
+            if (updateOptions) {
+                const { transforms, colorType, colorMatrix, brightness, contrast } = updateOptions;
+
+                // Get pages to transform (selected pages or all if none selected)
+                const pagesToTransform = nbSelected > 0 ? getSelectedItems() : items;
+
+                // Apply transforms to each page
+                for (const item of pagesToTransform) {
+                    const pageData = item.pageData;
+                    // Apply transforms (convert array to string with | separator)
+                    if (transforms && transforms.length > 0) {
+                        pageData.transforms = transforms.join(TRANSFORMS_SPLIT);
+                    } else {
+                        pageData.transforms = '';
+                    }
+                    // Apply color type
+                    if (colorType) {
+                        pageData.colorType = colorType as MatricesTypes;
+                    }
+                    // Apply color matrix
+                    if (colorMatrix) {
+                        pageData.colorMatrix = colorMatrix;
+                    }
+                    // Apply brightness
+                    if (brightness !== undefined) {
+                        pageData.brightness = brightness;
+                    }
+                    // Apply contrast
+                    if (contrast !== undefined) {
+                        pageData.contrast = contrast;
+                    }
+                }
+
+                // Refresh the items to reflect changes
+                refreshItems();
+                // Refresh the collection view
+                collectionView?.nativeView?.refreshVisibleItems();
+            }
         } catch (err) {
             showError(err);
         }
