@@ -10,6 +10,7 @@ import androidx.camera.core.ImageProxy
 import androidx.camera.view.PreviewView
 import com.akylas.documentscanner.utils.ImageUtil
 import com.akylas.documentscanner.utils.FunctionCallback
+import com.akylas.documentscanner.MLDocumentDetector
 import com.nativescript.cameraview.ImageAnalysisCallback
 import com.nativescript.cameraview.ImageAsyncProcessor
 import org.json.JSONArray
@@ -48,6 +49,11 @@ constructor(
     var detectQRCode = false
     var detectDocuments = true
     var detectQRCodeOptions = "{\"resizeThreshold\":500}"
+    var useMLDetection = false
+
+    private val mlDocumentDetector: MLDocumentDetector by lazy {
+        MLDocumentDetector(context)
+    }
 
     interface OnTestBitmap {
         fun onTestBitmap(bitmap: Bitmap)
@@ -62,6 +68,8 @@ constructor(
     }
 
     companion object {
+        private const val TAG = "CustomImageAnalysis"
+
         private external fun nativeScanJSON(
             srcBitmap: Bitmap,
             shrunkImageHeight: Int,
@@ -1008,14 +1016,40 @@ constructor(
             var qrcodeResult: String? = null;
 
             if (detectDocuments) {
-                val chromaPixelStride = planes[1].pixelStride
-                scanJSONResult = nativeBufferScanJSON(
-                    image.width, image.height, chromaPixelStride, planes[0].buffer,
-                    planes[0].rowStride, planes[1].buffer,
-                    planes[1].rowStride, planes[2].buffer,
-                    planes[2].rowStride, previewResizeThreshold.toInt(), info.rotationDegrees
-                );
-                
+                if (useMLDetection) {
+                    // Use ML-based document detection
+                    try {
+                        val bitmap = imageProxyToBitmap(imageProxy)
+                        if (bitmap != null) {
+                            scanJSONResult = mlDocumentDetector.detectDocumentCornersSync(
+                                bitmap,
+                                previewResizeThreshold.toDouble(),
+                                info.rotationDegrees,
+                                null
+                            )
+                            bitmap.recycle()
+                        }
+                    } catch (e: Exception) {
+                        Log.e(TAG, "ML detection failed, falling back to native", e)
+                        // Fallback to native detection
+                        val chromaPixelStride = planes[1].pixelStride
+                        scanJSONResult = nativeBufferScanJSON(
+                            image.width, image.height, chromaPixelStride, planes[0].buffer,
+                            planes[0].rowStride, planes[1].buffer,
+                            planes[1].rowStride, planes[2].buffer,
+                            planes[2].rowStride, previewResizeThreshold.toInt(), info.rotationDegrees
+                        )
+                    }
+                } else {
+                    val chromaPixelStride = planes[1].pixelStride
+                    scanJSONResult = nativeBufferScanJSON(
+                        image.width, image.height, chromaPixelStride, planes[0].buffer,
+                        planes[0].rowStride, planes[1].buffer,
+                        planes[1].rowStride, planes[2].buffer,
+                        planes[2].rowStride, previewResizeThreshold.toInt(), info.rotationDegrees
+                    )
+                }
+
             }
             if (detectQRCode) {
                 qrcodeResult = nativeQRCodeReadBuffer(
@@ -1032,6 +1066,33 @@ constructor(
             exception.printStackTrace()
         } finally {
             processor.finished()
+        }
+    }
+
+    /**
+     * Convert ImageProxy to Bitmap for ML processing.
+     * This is used when useMLDetection is enabled.
+     */
+    @SuppressLint("UnsafeOptInUsageError")
+    private fun imageProxyToBitmap(imageProxy: ImageProxy): Bitmap? {
+        return try {
+            val image = imageProxy.image ?: return null
+            val planes = image.planes
+            val buffer = planes[0].buffer
+            val pixelStride = planes[0].pixelStride
+            val rowStride = planes[0].rowStride
+            val rowPadding = rowStride - pixelStride * image.width
+
+            val bitmap = Bitmap.createBitmap(
+                image.width + rowPadding / pixelStride,
+                image.height,
+                Bitmap.Config.ARGB_8888
+            )
+            bitmap.copyPixelsFromBuffer(buffer)
+            bitmap
+        } catch (e: Exception) {
+            Log.e(TAG, "Error converting ImageProxy to Bitmap", e)
+            null
         }
     }
 }
