@@ -13,6 +13,7 @@ import kotlin.concurrent.thread
 /**
  * ML-based document detector using ML Kit for document edge detection.
  * Provides both synchronous and asynchronous methods for detecting document corners.
+ * Uses the existing native OpenCV implementation for document detection.
  */
 class MLDocumentDetector
 @JvmOverloads
@@ -62,11 +63,12 @@ constructor(
         options: String? = null
     ): String? {
         return try {
-            // Use native implementation as primary detector
-            val result = nativeMLScanJSON(
+            // Use the existing native implementation through CustomImageAnalysisCallback
+            val result = CustomImageAnalysisCallback.getJSONDocumentCornersSync(
                 bitmap,
-                shrunkImageHeight.toInt(),
+                shrunkImageHeight,
                 imageRotation,
+                1.0,
                 options
             )
             if (result.isNullOrEmpty()) {
@@ -245,15 +247,4 @@ constructor(
 
         return jsonArray.toString()
     }
-
-    /**
-     * Native method for ML-enhanced document scanning.
-     * This uses the underlying OpenCV-based detector with ML preprocessing.
-     */
-    private external fun nativeMLScanJSON(
-        srcBitmap: Bitmap,
-        shrunkImageHeight: Int,
-        imageRotation: Int,
-        options: String?
-    ): String?
 }
