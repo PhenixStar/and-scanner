@@ -14,6 +14,7 @@
 @property (nonatomic, assign) BOOL  detectDocuments;
 @property (nonatomic, assign) BOOL  detectQRCode;
 @property (nonatomic, assign) NSString*  detectQRCodeOptions;
+@property (nonatomic, assign) BOOL  useMLDetection;
 
 - (instancetype)initWithCropView:(NSCropView*) view;
 - (instancetype)initWithCropView:(NSCropView*) view onQRCode:(id<OnQRCode>)onQRCode;

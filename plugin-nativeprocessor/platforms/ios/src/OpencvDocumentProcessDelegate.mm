@@ -10,6 +10,7 @@
 #import <QRCode.h>
 #endif
 #import <Utils.h>
+#import <MLDocumentDetector.h>
 
 @implementation OpencvDocumentProcessDelegate
 
@@ -20,6 +21,7 @@
   self.detectDocuments = true;
   self.detectQRCodeOptions = @"{\"resizeThreshold\":500}";
   self.detectQRCode = false;
+  self.useMLDetection = false;
   return [self init];
 }
 - (instancetype)initWithCropView:(NSCropView*) view onQRCode:(id<OnQRCode>)onQRCode {
@@ -742,7 +744,31 @@ void CGImageToMat(const CGImageRef image, cv::Mat& m, bool alphaExist) {
   
   NSMutableArray* points = [[NSMutableArray alloc] init];
   if (self.detectDocuments) {
-    NSArray* result = [OpencvDocumentProcessDelegate findDocumentCornersInMat:mat shrunkImageHeight:self.previewResizeThreshold imageRotation:0 scale:1.0 options:nil];
+    NSArray* result = nil;
+    if (self.useMLDetection) {
+      // Use ML-based document detection
+      MLDocumentDetector* mlDetector = [[MLDocumentDetector alloc] init];
+      dispatch_semaphore_t semaphore = dispatch_semaphore_create(0);
+      __block NSArray* mlResult = nil;
+
+      [mlDetector detectDocumentFromSampleBuffer:sampleBuffer shrunkImageHeight:self.previewResizeThreshold scale:1.0 options:nil completion:^(NSArray * _Nullable detectionResult) {
+        mlResult = detectionResult;
+        dispatch_semaphore_signal(semaphore);
+      }];
+
+      // Wait for result with timeout
+      dispatch_time_t timeout = dispatch_time(DISPATCH_TIME_NOW, 1 * NSEC_PER_SEC);
+      if (dispatch_semaphore_wait(semaphore, timeout) == 0 && mlResult != nil) {
+        result = mlResult;
+      } else {
+        // ML detection failed or timed out, fall back to native detection
+        result = [OpencvDocumentProcessDelegate findDocumentCornersInMat:mat shrunkImageHeight:self.previewResizeThreshold imageRotation:0 scale:1.0 options:nil];
+      }
+    } else {
+      // Use native OpenCV document detection
+      result = [OpencvDocumentProcessDelegate findDocumentCornersInMat:mat shrunkImageHeight:self.previewResizeThreshold imageRotation:0 scale:1.0 options:nil];
+    }
+
     if (result != nil) {
       [points addObjectsFromArray:result];
     }
