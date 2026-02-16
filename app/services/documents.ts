@@ -548,7 +548,7 @@ export class DocumentRepository extends BaseRepository<OCRDocument, Document> {
         });
         return result;
     }
-    async findDocuments({ filter, folder, omitThoseWithFolders = false, order = 'id DESC', createdDateFrom, createdDateTo, modifiedDateFrom, modifiedDateTo }: { filter?: string; folder?: DocFolder; omitThoseWithFolders?: boolean; order?: string; createdDateFrom?: number; createdDateTo?: number; modifiedDateFrom?: number; modifiedDateTo?: number } = {}) {
+    async findDocuments({ filter, folder, omitThoseWithFolders = false, order = 'id DESC', createdDateFrom, createdDateTo, modifiedDateFrom, modifiedDateTo, tags }: { filter?: string; folder?: DocFolder; omitThoseWithFolders?: boolean; order?: string; createdDateFrom?: number; createdDateTo?: number; modifiedDateFrom?: number; modifiedDateTo?: number; tags?: string[] } = {}) {
         // validate folder ID to reject NaN/Infinity
         if (folder && !Number.isFinite(folder.id)) {
             return [];
@@ -625,6 +625,26 @@ LEFT JOIN
             } else {
                 args.where = new SqlQuery([dateWhereClause]);
             }
+        }
+
+        // Add tag filtering
+        if (tags && tags.length > 0) {
+            // Add JOIN for DocumentsTags table
+            const tagsPostfix = sql`INNER JOIN DocumentsTags dt ON d.id = dt.document_id`;
+            args.postfix = new SqlQuery((args.postfix ? [args.postfix] : []).concat([tagsPostfix]));
+
+            // Add WHERE clause for tags
+            const tagConditions = tags.map((tagId) => `dt.tag_id = '${tagId}'`).join(' OR ');
+            const tagWhereClause = `(${tagConditions})`;
+
+            if (args.where) {
+                args.where = new SqlQuery([`(${args.where.toString()}) AND (${tagWhereClause})`]);
+            } else {
+                args.where = new SqlQuery([tagWhereClause]);
+            }
+
+            // Add GROUP BY to handle multiple tags (require all tags to match)
+            args.groupBy = new SqlQuery([`d.id HAVING COUNT(DISTINCT dt.tag_id) = ${tags.length}`]);
         }
 
         return this.search(args);
