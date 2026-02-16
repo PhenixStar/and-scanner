@@ -40,6 +40,7 @@
     let page: NativeViewElementNode<Page>;
     let fabHolder: NativeViewElementNode<StackLayout>;
     let nbSelected = 0;
+    let selectionMode = false;
 
     let nbColumns = updateColumns($isLandscape);
 
@@ -77,6 +78,16 @@
 
     // Handle selection
     function onItemTap(item: Item, e: any) {
+        // Only allow selection when in selection mode or items already selected
+        if (!selectionMode && nbSelected === 0) {
+            return;
+        }
+
+        // Enter selection mode if not already in it
+        if (!selectionMode && nbSelected > 0) {
+            selectionMode = true;
+        }
+
         if (item.selected) {
             // Deselect
             items.some((d, index) => {
@@ -87,6 +98,10 @@
                     return true;
                 }
             });
+            // Exit selection mode if no items selected
+            if (nbSelected === 0) {
+                selectionMode = false;
+            }
         } else {
             // Select
             items.some((d, index) => {
@@ -112,12 +127,29 @@
 
     function unselectAll() {
         nbSelected = 0;
+        selectionMode = false;
         items.forEach((item, index) => {
             if (item.selected) {
                 item.selected = false;
                 items.setItem(index, item);
             }
         });
+    }
+
+    function selectAll() {
+        selectionMode = true;
+        nbSelected = items.length;
+        items.forEach((item, index) => {
+            item.selected = true;
+            items.setItem(index, item);
+        });
+    }
+
+    function toggleSelectionMode() {
+        selectionMode = !selectionMode;
+        if (!selectionMode) {
+            unselectAll();
+        }
     }
 
     // Handle reordering
@@ -170,18 +202,32 @@
     }
 
     // Handle selection toolbar actions
+    $: selectionToolbarOptions = [
+        {
+            icon: 'mdi-select-all',
+            id: 'select_all',
+            label: lc('select_all')
+        },
+        {
+            icon: 'mdi-delete',
+            id: 'delete',
+            label: lc('delete')
+        }
+    ];
+
     function getSelectionToolbarOptions() {
-        return [
-            {
-                icon: 'mdi-delete',
-                id: 'delete',
-                label: lc('delete')
-            }
-        ];
+        return selectionToolbarOptions;
     }
 
     async function handleSelectionAction(event: { action: string }) {
         switch (event.action) {
+            case 'select_all':
+                if (nbSelected === items.length) {
+                    unselectAll();
+                } else {
+                    selectAll();
+                }
+                break;
             case 'delete':
                 await deleteSelectedPages();
                 break;
@@ -227,7 +273,7 @@
     // Animate FAB visibility when selection changes
     $: if (fabHolder?.nativeView) {
         fabHolder.nativeView.animate({
-            opacity: nbSelected > 0 ? 0 : 1,
+            opacity: nbSelected > 0 || selectionMode ? 0 : 1,
             duration: 200
         });
     }
@@ -281,6 +327,7 @@
             onGoBack={nbSelected ? unselectAll : cancel}
             title={nbSelected ? lc('selected', nbSelected) : (documentName || lc('batch_preview'))}>
             {#if !nbSelected}
+                <mdbutton class="actionBarButton" text={selectionMode ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'} variant="text" on:tap={toggleSelectionMode} />
                 <mdbutton class="actionBarButton" text="mdi-delete" variant="text" on:tap={deleteSelectedPages} />
             {/if}
         </CActionBar>
