@@ -1,6 +1,6 @@
 <script context="module" lang="ts">
     import { CollectionView } from '@nativescript-community/ui-collectionview';
-    import { ApplicationSettings, ObservableArray, Page, StackLayout } from '@nativescript/core';
+    import { ApplicationSettings, ContentView, ObservableArray, Page, StackLayout } from '@nativescript/core';
     import { showError } from '@shared/utils/showError';
     import { Template } from '@nativescript-community/svelte-native/components';
     import { NativeViewElementNode } from '@nativescript-community/svelte-native/dom';
@@ -121,13 +121,24 @@
     }
 
     // Handle reordering
-    function onItemReordered(e: any) {
-        const { index, fromIndex, toIndex } = e;
-        // Reorder the pages array
-        const movedPage = pages.splice(fromIndex, 1)[0];
-        pages.splice(toIndex, 0, movedPage);
-        // Refresh items to match new order
-        refreshItems();
+    async function onItemReordered(e: any) {
+        const view = (e.view as ContentView).content;
+        view.animate({ duration: 100, opacity: 1, scale: { x: 1, y: 1 } });
+        try {
+            const fromIndex = e.index;
+            const toIndex = e.data?.targetIndex ?? e.toIndex;
+            if (fromIndex !== toIndex) {
+                // Reorder the pages array
+                const movedPage = pages.splice(fromIndex, 1)[0];
+                pages.splice(toIndex, 0, movedPage);
+                // Refresh items to match new order
+                refreshItems();
+                // Refresh the collection view
+                collectionView?.nativeView?.refreshVisibleItems();
+            }
+        } catch (error) {
+            showError(error);
+        }
     }
 
     // Delete selected pages
