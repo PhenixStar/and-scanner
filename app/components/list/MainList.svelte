@@ -32,6 +32,7 @@
         FolderUpdatedEventData,
         documentsService
     } from '~/services/documents';
+    import { searchService } from '~/services/search';
     import { prefs } from '@shared/services/preferences';
     import { syncService, syncServicesStore } from '~/services/sync';
     import {
@@ -74,6 +75,7 @@
     } from '~/utils/ui';
     import { colors, folderBackgroundColor, fontScale, fonts, isLandscape, onFolderBackgroundColorChanged, onFontScaleChanged, startOnCam, windowInset } from '~/variables';
     import { OptionType } from '@shared/components/OptionSelect.svelte';
+    import type { SearchFilterOptions } from '~/components/widgets/SearchFilters.svelte';
 
     const textPaint = new Paint();
 
@@ -195,8 +197,8 @@
         });
     }
 
-    async function refresh(force = true, filter?: string) {
-        // DEV_LOG && console.log('refresh', force, filter);
+    async function refresh(force = true, filter?: string, filterOptions?: SearchFilterOptions) {
+        // DEV_LOG && console.log('refresh', force, filter, filterOptions);
         if (loading || (!force && lastRefreshFilter === filter) || !documentsService.started) {
             return;
         }
@@ -204,8 +206,18 @@
         nbSelected = 0;
         loading = true;
         try {
-            // DEV_LOG && console.log('DocumentsList', 'refresh', folder, filter, sortOrder);
-            const r = await documentsService.documentRepository.findDocuments({ filter, folder, omitThoseWithFolders: true, order: sortOrder });
+            // Use SearchService for document search
+            const searchResult = await searchService.search({
+                filter,
+                folder: filterOptions?.folder || folder,
+                tags: filterOptions?.tags,
+                createdDateFrom: filterOptions?.createdDateFrom,
+                createdDateTo: filterOptions?.createdDateTo,
+                modifiedDateFrom: filterOptions?.modifiedDateFrom,
+                modifiedDateTo: filterOptions?.modifiedDateTo,
+                order: sortOrder
+            });
+            const r = searchResult.documents;
 
             await refreshFolders(filter);
             documents = new ObservableArray(
