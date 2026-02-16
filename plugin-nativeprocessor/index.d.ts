@@ -64,6 +64,19 @@ export interface DetectQRCodeOptions {
     rotation?: number;
 }
 
+export interface MLDetectionOptions {
+    /** Target height for image processing (default 500) */
+    shrunkImageHeight?: number;
+    /** Image rotation in degrees (default 0) */
+    imageRotation?: number;
+    /** Enable ML-based detection (default true) */
+    enableML?: boolean;
+    /** Minimum confidence threshold for detection (0-1) */
+    minConfidence?: number;
+    /** Maximum number of documents to detect (default 1) */
+    maxDocuments?: number;
+}
+
 export interface CropOptions extends LoadImageOptions {
     transforms?: string;
     saveInFolder?: string;
