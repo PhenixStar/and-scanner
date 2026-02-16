@@ -11,6 +11,7 @@
     import SelectionToolbar from '~/components/common/SelectionToolbar.svelte';
     import { l, lc } from '~/helpers/locale';
     import { PageData } from '~/models/OCRDocument';
+    import { ocrService } from '~/services/ocr';
     import {
         DEFAULT_NB_COLUMNS_VIEW,
         DEFAULT_NB_COLUMNS_VIEW_LANDSCAPE,
@@ -22,6 +23,7 @@
     import { closeModal } from '@nativescript-community/svelte-native';
     import { confirm } from '@nativescript-community/ui-material-dialogs';
     import { MatricesTypes } from '~/utils/color_matrix';
+    import { showSnackMessage, updateSnackMessage, hideSnackMessage } from '~/utils/ui';
 
     const rowMargin = 8;
 
@@ -216,6 +218,11 @@
             label: lc('transform_images')
         },
         {
+            icon: 'mdi-text-recognition',
+            id: 'ocr',
+            label: lc('ocr_document')
+        },
+        {
             icon: 'mdi-select-all',
             id: 'select_all',
             label: lc('select_all')
@@ -242,6 +249,9 @@
                 break;
             case 'transform':
                 await transformSelectedPages();
+                break;
+            case 'ocr':
+                await runOCROnSelectedPages();
                 break;
             case 'delete':
                 await deleteSelectedPages();
@@ -333,6 +343,71 @@
                 collectionView?.nativeView?.refreshVisibleItems();
             }
         } catch (err) {
+            showError(err);
+        }
+    }
+
+    // Run OCR on selected pages
+    async function runOCROnSelectedPages() {
+        try {
+            // Show OCR settings bottom sheet
+            const OCRSettingsBottomSheet = (await import('~/components/ocr/OCRSettingsBottomSheet.svelte')).default;
+            const shouldStart = await showBottomSheet({
+                view: OCRSettingsBottomSheet,
+                skipCollapsedState: true,
+                props: {}
+            });
+
+            if (!shouldStart) {
+                return;
+            }
+
+            // Get pages to OCR (selected pages or all if none selected)
+            const pagesToOCR = nbSelected > 0 ? getSelectedItems() : items;
+            const totalPages = pagesToOCR.length;
+
+            showSnackMessage({
+                text: lc('ocr_computing_document', 0),
+                progress: 0
+            });
+
+            // Run OCR on each page
+            for (let i = 0; i < pagesToOCR.length; i++) {
+                const item = pagesToOCR[i];
+                const pageData = item.pageData;
+                const imagePath = pageData.imagePath || pageData.sourceImagePath;
+
+                if (!imagePath) {
+                    continue;
+                }
+
+                try {
+                    const ocrData = await ocrService.ocrImage({
+                        imagePath,
+                        onProgress: (progress: number) => {
+                            const totalProgress = Math.round(((i + progress / 100) / totalPages) * 100);
+                            updateSnackMessage({
+                                text: lc('ocr_computing_document', totalProgress),
+                                progress: totalProgress
+                            });
+                        }
+                    });
+
+                    // Store OCR data in the page
+                    pageData.ocrData = ocrData;
+                } catch (err) {
+                    console.error('OCR error for page', item.index, err);
+                }
+            }
+
+            // Refresh the items to reflect changes
+            refreshItems();
+            // Refresh the collection view
+            collectionView?.nativeView?.refreshVisibleItems();
+
+            hideSnackMessage();
+        } catch (err) {
+            hideSnackMessage();
             showError(err);
         }
     }
