@@ -6,6 +6,7 @@
     import { lc } from '~/helpers/locale';
     import { colors } from '~/variables';
     import type { SearchFilterOptions } from './SearchFilters.svelte';
+    import { addSearchHistory } from '~/utils/searchHistory';
 </script>
 
 <script lang="ts">
@@ -93,6 +94,8 @@
                 if (query && query.length > 1) {
                     searchAsTypeTimer = setTimeout(() => {
                         searchAsTypeTimer = null;
+                        // Save search to history
+                        addSearchHistory(query);
                         refresh(false, query, filterOptions);
                     }, 500);
                 } else {
@@ -125,7 +128,13 @@
             placeholder={lc('search')}
             returnKeyType="search"
             variant="outline"
-            on:returnPress={blurTextField}
+            on:returnPress={(e) => {
+                const query = searchTF?.nativeView?.text?.toLowerCase();
+                if (query && query.length > 1) {
+                    addSearchHistory(query);
+                }
+                blurTextField();
+            }}
             on:textChange={(e) => onTextChanged(e['value'])} />
         <stacklayout col={1} orientation="horizontal" verticalAlignment="center" marginLeft={-40}>
             <mdbutton
