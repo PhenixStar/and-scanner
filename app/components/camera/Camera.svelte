@@ -8,7 +8,7 @@
     import { ImageSource } from '@nativescript/core/image-source';
     import { debounce, wrapNativeException } from '@nativescript/core/utils';
     import { showError } from '@shared/utils/showError';
-    import { navigate } from '@shared/utils/svelte/ui';
+    import { navigate, showModal } from '@shared/utils/svelte/ui';
     import { createAutoScanHandler, createQRCodeCallback } from 'plugin-nativeprocessor';
     import { CropView } from 'plugin-nativeprocessor/CropView';
     import { onDestroy, onMount } from 'svelte';
@@ -405,6 +405,38 @@
             confirmGoBack({ message: lc('sure_cancel_import'), onGoBack: closeModal });
         } else {
             closeModal(undefined);
+        }
+    }
+
+    async function saveInBatchMode() {
+        if (!batchMode || pagesToAdd.length === 0) {
+            return;
+        }
+        try {
+            const BatchPreview = (await import('~/components/camera/BatchPreview.svelte')).default;
+            const result: PageData[] = await showModal({
+                page: BatchPreview,
+                fullscreen: true,
+                props: {
+                    pages: pagesToAdd
+                }
+            });
+
+            if (result === null) {
+                // User wants to add more pages, don't close camera
+                return;
+            }
+
+            if (result && Array.isArray(result)) {
+                // User saved from batch preview, use the returned pages
+                pagesToAdd = result;
+                await saveCurrentDocument();
+            } else {
+                // User cancelled
+                DEV_LOG && console.log('Batch preview cancelled');
+            }
+        } catch (error) {
+            showError(error);
         }
     }
 
@@ -805,7 +837,7 @@
                 tooltip={lc('finish')}
                 verticalAlignment="center"
                 visibility={canSaveDoc ? 'visible' : 'hidden'}
-                on:tap={() => saveCurrentDocument()} />
+                on:tap={() => (batchMode ? saveInBatchMode() : saveCurrentDocument())} />
         </gridlayout>
 
         <!-- <image
