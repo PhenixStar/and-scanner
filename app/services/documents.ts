@@ -445,6 +445,24 @@ export class DocumentRepository extends BaseRepository<OCRDocument, Document> {
                     console.error('Error filling Page search indexes', e);
                     reject(e);
                 }
+            }),
+
+        addSearchOptimizationIndexes: (sequenceDb: DatabaseInterface) =>
+            new Promise<void>(async (resolve, reject) => {
+                try {
+                    // Index on Document.createdDate for date filtering
+                    await sequenceDb.query(sql`CREATE INDEX IF NOT EXISTS idx_doc_createdDate ON Document(createdDate)`);
+                    // Index on Document.modifiedDate for date filtering
+                    await sequenceDb.query(sql`CREATE INDEX IF NOT EXISTS idx_doc_modifiedDate ON Document(modifiedDate)`);
+                    // Index on DocumentsFolders.folder_id for folder filtering
+                    await sequenceDb.query(sql`CREATE INDEX IF NOT EXISTS idx_documentsfolders_folder_id ON DocumentsFolders(folder_id)`);
+                    // Index on DocumentsTags.tag_id for tag filtering
+                    await sequenceDb.query(sql`CREATE INDEX IF NOT EXISTS idx_documentstags_tag_id ON DocumentsTags(tag_id)`);
+                    resolve();
+                } catch (e) {
+                    console.error('Error creating search optimization indexes', e);
+                    reject(e);
+                }
             })
     };
 
