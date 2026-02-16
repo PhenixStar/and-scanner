@@ -60,6 +60,12 @@ class MLDocumentDetector: NSObject {
     }
 
     private func performDocumentDetection(cgImage: CGImage, completion: @escaping ([[NSValue]]?) -> Void) {
+        guard #available(iOS 17.0, *) else {
+            print("MLDocumentDetector: iOS 17.0+ required for document detection")
+            completion(nil)
+            return
+        }
+
         let imageWidth = CGFloat(cgImage.width)
         let imageHeight = CGFloat(cgImage.height)
 
@@ -96,6 +102,12 @@ class MLDocumentDetector: NSObject {
     }
 
     private func performDocumentDetection(pixelBuffer: CVPixelBuffer, completion: @escaping ([[NSValue]]?) -> Void) {
+        guard #available(iOS 17.0, *) else {
+            print("MLDocumentDetector: iOS 17.0+ required for document detection")
+            completion(nil)
+            return
+        }
+
         let imageWidth = CGFloat(CVPixelBufferGetWidth(pixelBuffer))
         let imageHeight = CGFloat(CVPixelBufferGetHeight(pixelBuffer))
 
@@ -186,6 +198,12 @@ class MLDocumentDetector: NSObject {
     ) {
         processingQueue.async { [weak self] in
             guard let self = self else {
+                completion(nil)
+                return
+            }
+
+            guard #available(iOS 17.0, *) else {
+                print("MLDocumentDetector: iOS 17.0+ required for document detection")
                 completion(nil)
                 return
             }

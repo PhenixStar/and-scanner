@@ -10,7 +10,6 @@
 #import <QRCode.h>
 #endif
 #import <Utils.h>
-#import <MLDocumentDetector.h>
 
 @implementation OpencvDocumentProcessDelegate
 
