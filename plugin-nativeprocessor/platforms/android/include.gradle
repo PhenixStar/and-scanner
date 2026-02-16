@@ -57,4 +57,8 @@ dependencies {
     def itextpdfVersion = { -> project.hasProperty("itextpdfVersion") ? itextpdfVersion : "7.2.3" }
     implementation "com.itextpdf.android:kernel-android:$itextpdfVersion"
     implementation "com.itextpdf.android:layout-android:$itextpdfVersion"
+
+    // ML Kit for text recognition (OCR)
+    def mlkitVersion = project.hasProperty("mlkitVersion") ? project.mlkitVersion : "16.0.0"
+    implementation "com.google.mlkit:text-recognition:$mlkitVersion"
 }
