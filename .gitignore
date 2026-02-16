@@ -105,3 +105,6 @@ tesseract/**/*
 !tesseract/**/README.md
 /webpdfviewer/**/*.css
 /app/assets/**/*.html
+
+# Auto Claude data directory
+.auto-claude/

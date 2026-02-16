@@ -1,0 +1,25 @@
+{
+  "active": true,
+  "spec": "002-batch-scanning-with-continuous-capture",
+  "state": "building",
+  "subtasks": {
+    "completed": 1,
+    "total": 13,
+    "in_progress": 1,
+    "failed": 0
+  },
+  "phase": {
+    "current": "Create Batch Preview Component",
+    "id": null,
+    "total": 3
+  },
+  "workers": {
+    "active": 0,
+    "max": 1
+  },
+  "session": {
+    "number": 3,
+    "started_at": "2026-02-16T08:43:06.687658"
+  },
+  "last_update": "2026-02-16T08:53:13.745455"
+}
