@@ -42,6 +42,7 @@ export const SETTINGS_SORT_ORDER = 'sort_order';
 export const SETTINGS_VIEW_STYLE = 'documents_list_view_style';
 export const SETTINGS_ROOT_DATA_FOLDER = 'root_data_folder';
 export const SETTINGS_QUICK_TOGGLE_ENABLED = 'quick_toggle_enabled';
+export const SETTINGS_ML_DETECTION_ENABLED = 'ml_detection_enabled';
 
 export const TRANSFORMS_SPLIT = '|';
 
@@ -73,6 +74,7 @@ export const ALWAYS_PROMPT_CROP_EDIT = false;
 export const MAGNIFIER_SENSITIVITY = 0.8;
 export const TRANSFORM_BATCH_SIZE = 3;
 export const AUTO_SCAN_ENABLED = true;
+export const ML_DETECTION_ENABLED = true;
 export const FILENAME_USE_DOCUMENT_NAME = true;
 export const FILENAME_DATE_FORMAT = 'timestamp';
 export const DOCUMENT_NAME_FORMAT = 'L LTS';
