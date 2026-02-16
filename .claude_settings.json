@@ -1,0 +1,39 @@
+{
+  "sandbox": {
+    "enabled": true,
+    "autoAllowBashIfSandboxed": true
+  },
+  "permissions": {
+    "defaultMode": "acceptEdits",
+    "allow": [
+      "Read(./**)",
+      "Write(./**)",
+      "Edit(./**)",
+      "Glob(./**)",
+      "Grep(./**)",
+      "Read(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/worktrees/tasks/003-enhanced-document-search-with-full-text-ocr-indexi/**)",
+      "Write(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/worktrees/tasks/003-enhanced-document-search-with-full-text-ocr-indexi/**)",
+      "Edit(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/worktrees/tasks/003-enhanced-document-search-with-full-text-ocr-indexi/**)",
+      "Glob(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/worktrees/tasks/003-enhanced-document-search-with-full-text-ocr-indexi/**)",
+      "Grep(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/worktrees/tasks/003-enhanced-document-search-with-full-text-ocr-indexi/**)",
+      "Read(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/worktrees/tasks/003-enhanced-document-search-with-full-text-ocr-indexi/.auto-claude/specs/003-enhanced-document-search-with-full-text-ocr-indexi/**)",
+      "Write(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/worktrees/tasks/003-enhanced-document-search-with-full-text-ocr-indexi/.auto-claude/specs/003-enhanced-document-search-with-full-text-ocr-indexi/**)",
+      "Edit(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/worktrees/tasks/003-enhanced-document-search-with-full-text-ocr-indexi/.auto-claude/specs/003-enhanced-document-search-with-full-text-ocr-indexi/**)",
+      "Read(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/**)",
+      "Write(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/**)",
+      "Edit(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/**)",
+      "Glob(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/**)",
+      "Grep(/home/dgx/Desktop/aff/ai/and-scanner/OSS-DocumentScanner/.auto-claude/**)",
+      "Bash(*)",
+      "WebFetch(*)",
+      "WebSearch(*)",
+      "mcp__context7__resolve-library-id(*)",
+      "mcp__context7__query-docs(*)",
+      "mcp__graphiti-memory__search_nodes(*)",
+      "mcp__graphiti-memory__search_facts(*)",
+      "mcp__graphiti-memory__add_episode(*)",
+      "mcp__graphiti-memory__get_episodes(*)",
+      "mcp__graphiti-memory__get_entity_edge(*)"
+    ]
+  }
+}

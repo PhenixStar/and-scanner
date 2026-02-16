@@ -1,0 +1,25 @@
+{
+  "active": true,
+  "spec": "003-enhanced-document-search-with-full-text-ocr-indexi",
+  "state": "planning",
+  "subtasks": {
+    "completed": 0,
+    "total": 0,
+    "in_progress": 1,
+    "failed": 0
+  },
+  "phase": {
+    "current": "Database Search Enhancements",
+    "id": null,
+    "total": 3
+  },
+  "workers": {
+    "active": 0,
+    "max": 1
+  },
+  "session": {
+    "number": 2,
+    "started_at": "2026-02-16T08:43:06.443450"
+  },
+  "last_update": "2026-02-16T08:48:10.764993"
+}

@@ -548,7 +548,7 @@ export class DocumentRepository extends BaseRepository<OCRDocument, Document> {
         });
         return result;
     }
-    async findDocuments({ filter, folder, omitThoseWithFolders = false, order = 'id DESC' }: { filter?: string; folder?: DocFolder; omitThoseWithFolders?: boolean; order?: string } = {}) {
+    async findDocuments({ filter, folder, omitThoseWithFolders = false, order = 'id DESC', createdDateFrom, createdDateTo, modifiedDateFrom, modifiedDateTo }: { filter?: string; folder?: DocFolder; omitThoseWithFolders?: boolean; order?: string; createdDateFrom?: number; createdDateTo?: number; modifiedDateFrom?: number; modifiedDateTo?: number } = {}) {
         // validate folder ID to reject NaN/Infinity
         if (folder && !Number.isFinite(folder.id)) {
             return [];
@@ -601,6 +601,32 @@ LEFT JOIN
                 args.postfix = new SqlQuery((args.postfix ? [args.postfix] : []).concat([foldersPostfix]));
             }
         }
+
+        // Add date filtering conditions
+        const dateConditions: string[] = [];
+        if (createdDateFrom !== undefined) {
+            dateConditions.push(`d.createdDate >= ${createdDateFrom}`);
+        }
+        if (createdDateTo !== undefined) {
+            dateConditions.push(`d.createdDate <= ${createdDateTo}`);
+        }
+        if (modifiedDateFrom !== undefined) {
+            dateConditions.push(`d.modifiedDate >= ${modifiedDateFrom}`);
+        }
+        if (modifiedDateTo !== undefined) {
+            dateConditions.push(`d.modifiedDate <= ${modifiedDateTo}`);
+        }
+
+        if (dateConditions.length > 0) {
+            const dateWhereClause = dateConditions.join(' AND ');
+            if (args.where) {
+                // Append to existing where clause
+                args.where = new SqlQuery([`(${args.where.toString()}) AND (${dateWhereClause})`]);
+            } else {
+                args.where = new SqlQuery([dateWhereClause]);
+            }
+        }
+
         return this.search(args);
     }
     async createModelFromAttributes(attributes: Required<any> | OCRDocument): Promise<any> {
