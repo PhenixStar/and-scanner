@@ -3,23 +3,23 @@
   "spec": "002-batch-scanning-with-continuous-capture",
   "state": "building",
   "subtasks": {
-    "completed": 2,
+    "completed": 8,
     "total": 13,
     "in_progress": 1,
     "failed": 0
   },
   "phase": {
-    "current": "Create Batch Preview Component",
+    "current": "Integrate with Camera Flow",
     "id": null,
-    "total": 3
+    "total": 2
   },
   "workers": {
     "active": 0,
     "max": 1
   },
   "session": {
-    "number": 4,
+    "number": 10,
     "started_at": "2026-02-16T08:43:06.687658"
   },
-  "last_update": "2026-02-16T08:56:32.278815"
+  "last_update": "2026-02-16T09:30:24.972373"
 }
