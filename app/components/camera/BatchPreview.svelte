@@ -1,0 +1,281 @@
+<script context="module" lang="ts">
+    import { CollectionView } from '@nativescript-community/ui-collectionview';
+    import { ApplicationSettings, ObservableArray, Page, StackLayout } from '@nativescript/core';
+    import { showError } from '@shared/utils/showError';
+    import { Template } from '@nativescript-community/svelte-native/components';
+    import { NativeViewElementNode } from '@nativescript-community/svelte-native/dom';
+    import CActionBar from '~/components/common/CActionBar.svelte';
+    import PageIndicator from '~/components/common/PageIndicator.svelte';
+    import SelectedIndicator from '~/components/common/SelectedIndicator.svelte';
+    import SelectionToolbar from '~/components/common/SelectionToolbar.svelte';
+    import { l, lc } from '~/helpers/locale';
+    import { PageData } from '~/models/OCRDocument';
+    import {
+        DEFAULT_NB_COLUMNS_VIEW,
+        DEFAULT_NB_COLUMNS_VIEW_LANDSCAPE,
+        SETTINGS_NB_COLUMNS_VIEW,
+        SETTINGS_NB_COLUMNS_VIEW_LANDSCAPE
+    } from '~/utils/constants';
+    import { colors, fontScale, isLandscape, screenHeightDips, screenWidthDips } from '~/variables';
+    import { closeModal } from '@nativescript-community/svelte-native';
+    import { confirm } from '@nativescript-community/ui-material-dialogs';
+
+    const rowMargin = 8;
+
+    interface Item {
+        pageData: PageData;
+        selected: boolean;
+        index: number;
+    }
+</script>
+
+<script lang="ts">
+    // technique for only specific properties to get updated on store change
+    $: ({ colorBackground, colorError, colorOnSurfaceVariant, colorOutline, colorPrimary, colorSurface, colorSurfaceContainer, colorSurfaceContainerHigh } = $colors);
+
+    export let pages: PageData[];
+    export let documentName: string = '';
+
+    let collectionView: NativeViewElementNode<CollectionView>;
+    let page: NativeViewElementNode<Page>;
+    let fabHolder: NativeViewElementNode<StackLayout>;
+    let nbSelected = 0;
+
+    let nbColumns = updateColumns($isLandscape);
+
+    function updateColumns(isLandscape: boolean) {
+        return isLandscape
+            ? ApplicationSettings.getNumber(SETTINGS_NB_COLUMNS_VIEW_LANDSCAPE, DEFAULT_NB_COLUMNS_VIEW_LANDSCAPE)
+            : ApplicationSettings.getNumber(SETTINGS_NB_COLUMNS_VIEW, DEFAULT_NB_COLUMNS_VIEW);
+    }
+    $: nbColumns = updateColumns($isLandscape);
+    $: colWidth = 100 / nbColumns + '%';
+    $: itemHeight = ($isLandscape ? screenHeightDips : screenWidthDips) / nbColumns - rowMargin * nbColumns + 140;
+
+    // Initialize items from pages
+    let items = new ObservableArray<Item>();
+    $: {
+        items = new ObservableArray(pages.map((pageData, index) => ({ selected: false, pageData, index })));
+    }
+
+    // Update items when pages change
+    $: if (pages) {
+        refreshItems();
+    }
+
+    function refreshItems() {
+        const newItems = pages.map((pageData, index) => {
+            const existingItem = items.getItem?.(index);
+            return {
+                selected: existingItem?.selected || false,
+                pageData,
+                index
+            } as Item;
+        });
+        items = new ObservableArray(newItems);
+    }
+
+    // Handle selection
+    function onItemTap(item: Item, e: any) {
+        if (item.selected) {
+            // Deselect
+            items.some((d, index) => {
+                if (d === item) {
+                    nbSelected--;
+                    d.selected = false;
+                    items.setItem(index, d);
+                    return true;
+                }
+            });
+        } else {
+            // Select
+            items.some((d, index) => {
+                if (d === item) {
+                    nbSelected++;
+                    d.selected = true;
+                    items.setItem(index, d);
+                    return true;
+                }
+            });
+        }
+    }
+
+    function getSelectedItems(): Item[] {
+        const selected: Item[] = [];
+        items.forEach((item) => {
+            if (item.selected) {
+                selected.push(item);
+            }
+        });
+        return selected;
+    }
+
+    function unselectAll() {
+        nbSelected = 0;
+        items.forEach((item, index) => {
+            if (item.selected) {
+                item.selected = false;
+                items.setItem(index, item);
+            }
+        });
+    }
+
+    // Handle reordering
+    function onItemReordered(e: any) {
+        const { index, fromIndex, toIndex } = e;
+        // Reorder the pages array
+        const movedPage = pages.splice(fromIndex, 1)[0];
+        pages.splice(toIndex, 0, movedPage);
+        // Refresh items to match new order
+        refreshItems();
+    }
+
+    // Delete selected pages
+    async function deleteSelectedPages() {
+        try {
+            const selectedItems = getSelectedItems();
+            if (selectedItems.length === 0) {
+                return;
+            }
+
+            const result = await confirm({
+                title: lc('delete'),
+                message: lc('confirm_delete_pages', selectedItems.length),
+                okButtonText: lc('delete'),
+                cancelButtonText: lc('cancel')
+            });
+
+            if (result) {
+                const indicesToDelete = selectedItems.map((item) => item.index).sort((a, b) => b - a);
+                indicesToDelete.forEach((index) => {
+                    pages.splice(index, 1);
+                });
+                nbSelected = 0;
+                refreshItems();
+            }
+        } catch (err) {
+            showError(err);
+        }
+    }
+
+    // Handle selection toolbar actions
+    function getSelectionToolbarOptions() {
+        return [
+            {
+                icon: 'mdi-delete',
+                id: 'delete',
+                label: lc('delete')
+            }
+        ];
+    }
+
+    async function handleSelectionAction(event: { action: string }) {
+        switch (event.action) {
+            case 'delete':
+                await deleteSelectedPages();
+                break;
+        }
+    }
+
+    // Save and close
+    async function saveAndClose() {
+        try {
+            closeModal(pages);
+        } catch (err) {
+            showError(err);
+        }
+    }
+
+    // Cancel
+    async function cancel() {
+        try {
+            const result = await confirm({
+                title: lc('cancel'),
+                message: lc('confirm_cancel_batch'),
+                okButtonText: lc('yes'),
+                cancelButtonText: lc('no')
+            });
+            if (result) {
+                closeModal(undefined);
+            }
+        } catch (err) {
+            showError(err);
+        }
+    }
+
+    // Add more pages (go back to camera)
+    async function addMorePages() {
+        try {
+            // Return special value to indicate user wants to add more pages
+            closeModal(null);
+        } catch (err) {
+            showError(err);
+        }
+    }
+
+    // Animate FAB visibility when selection changes
+    $: if (fabHolder?.nativeView) {
+        fabHolder.nativeView.animate({
+            opacity: nbSelected > 0 ? 0 : 1,
+            duration: 200
+        });
+    }
+</script>
+
+<page bind:this={page} id="batchPreview" actionBarHidden={true}>
+    <gridlayout class="pageContent" rows="auto,*">
+        <collectionview
+            bind:this={collectionView}
+            id="preview"
+            {colWidth}
+            {items}
+            ios:autoReloadItemOnLayout={true}
+            reorderEnabled={true}
+            rowHeight={itemHeight}
+            on:itemReordered={onItemReordered}>
+            <Template let:index let:item>
+                <gridlayout
+                    backgroundColor={colorSurfaceContainerHigh}
+                    borderColor={colorOutline}
+                    borderRadius={12}
+                    borderWidth={0}
+                    margin={8}
+                    padding={10}
+                    rippleColor={colorSurface}
+                    rows={`*,${40 * $fontScale}`}
+                    on:tap={(e) => onItemTap(item, e)}>
+                    <image
+                        borderRadius={12}
+                        decodeWidth={itemHeight}
+                        horizontalAlignment="center"
+                        src={item.pageData.imagePath || item.pageData.sourceImagePath}
+                        stretch="aspectFit"
+                        verticalAlignment="center" />
+                    <canvaslabel color={colorOnSurfaceVariant} fontSize={14 * $fontScale} padding="10 0 0 0" row={1}>
+                        <cspan text={`Page ${index + 1}`} textAlignment="left" verticalAlignment="bottom" />
+                    </canvaslabel>
+                    <SelectedIndicator rowSpan={2} selected={item.selected} />
+                    <PageIndicator rowSpan={2} scale={$fontScale} text={index + 1} />
+                </gridlayout>
+            </Template>
+        </collectionview>
+
+        <stacklayout bind:this={fabHolder} class="fabHolder" orientation="horizontal">
+            <mdbutton class="fab" text="mdi-plus" verticalAlignment="center" on:tap={addMorePages} />
+            <mdbutton class="fab" text="mdi-check" verticalAlignment="center" on:tap={saveAndClose} />
+        </stacklayout>
+
+        <CActionBar
+            forceCanGoBack={nbSelected > 0}
+            onGoBack={nbSelected ? unselectAll : cancel}
+            title={nbSelected ? lc('selected', nbSelected) : (documentName || lc('batch_preview'))}>
+            {#if !nbSelected}
+                <mdbutton class="actionBarButton" text="mdi-delete" variant="text" on:tap={deleteSelectedPages} />
+            {/if}
+        </CActionBar>
+
+        {#if nbSelected > 0}
+            <SelectionToolbar onAction={handleSelectionAction} options={getSelectionToolbarOptions()} />
+        {/if}
+    </gridlayout>
+</page>
