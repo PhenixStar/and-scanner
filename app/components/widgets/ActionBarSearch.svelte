@@ -5,16 +5,22 @@
     import { NativeViewElementNode } from '@nativescript-community/svelte-native/dom';
     import { lc } from '~/helpers/locale';
     import { colors } from '~/variables';
+    import type { SearchFilterOptions } from './SearchFilters.svelte';
 </script>
 
 <script lang="ts">
-    let { colorBackground } = $colors;
-    $: ({ colorBackground } = $colors);
+    import SearchFilters from './SearchFilters.svelte';
 
-    export let refresh: (force?: boolean, filter?: string) => void;
+    let { colorBackground, colorOnSurface, colorPrimary } = $colors;
+    $: ({ colorBackground, colorOnSurface, colorPrimary } = $colors);
+
+    export let refresh: (force?: boolean, filter?: string, filterOptions?: SearchFilterOptions) => void;
     let searchTF: NativeViewElementNode<TextField>;
+    let searchFilters: SearchFilters;
     let filter: string = null;
+    let filterOptions: SearchFilterOptions = {};
     export let visible = false;
+    let filtersVisible = false;
 
     export function showSearch() {
         visible = true;
@@ -34,26 +40,46 @@
         blurTextField();
     }
     let searchAsTypeTimer;
-    function clearSearch(clearQuery = true, hideSearch = true) {
-        // DEV_LOG && console.log('clearSearch', clearQuery, hideSearch);
+    function clearSearch(clearQuery = true, hideSearchValue = true) {
+        // DEV_LOG && console.log('clearSearch', clearQuery, hideSearchValue);
         if (searchAsTypeTimer) {
             clearTimeout(searchAsTypeTimer);
             searchAsTypeTimer = null;
         }
-        const needsRefresh = filter?.length > 0;
+        const needsRefresh = filter?.length > 0 || hasActiveFilters();
         if (clearQuery) {
             if (filter?.length) {
                 filter = null;
             }
             searchTF.nativeView.text = '';
         }
-        if (hideSearch) {
+        if (hideSearchValue) {
             searchTF?.nativeView?.clearFocus();
             visible = false;
         }
         if (needsRefresh) {
-            refresh(false, undefined);
+            refresh(false, undefined, {});
         }
+    }
+    function hasActiveFilters(): boolean {
+        return !!(filterOptions && (
+            filterOptions.createdDateFrom || filterOptions.createdDateTo ||
+            filterOptions.modifiedDateFrom || filterOptions.modifiedDateTo ||
+            (filterOptions.tags && filterOptions.tags.length > 0) ||
+            filterOptions.folder
+        ));
+    }
+    function showFilters() {
+        filtersVisible = true;
+        searchFilters?.show();
+    }
+    function hideFilters() {
+        filtersVisible = false;
+        searchFilters?.hide();
+    }
+    function onApplyFilters(filters: SearchFilterOptions) {
+        filterOptions = filters;
+        refresh(false, filter || undefined, filters);
     }
     function onTextChanged(text: string) {
         const query = text.toLowerCase();
@@ -67,7 +93,7 @@
                 if (query && query.length > 1) {
                     searchAsTypeTimer = setTimeout(() => {
                         searchAsTypeTimer = null;
-                        refresh(false, query);
+                        refresh(false, query, filterOptions);
                     }, 500);
                 } else {
                     // the timeout is to allow svelte to see changes with $:
@@ -89,24 +115,35 @@
 </script>
 
 <gridlayout backgroundColor={colorBackground} col={1} colSpan={2} visibility={visible ? 'visible' : 'hidden'}>
-    <textfield
-        bind:this={searchTF}
-        autocapitalizationType="none"
-        hint={lc('search')}
-        paddingRight={45}
-        placeholder={lc('search')}
-        returnKeyType="search"
-        variant="outline"
-        on:returnPress={blurTextField}
-        on:textChange={(e) => onTextChanged(e['value'])} />
-    <!-- <mdbutton
-        class="actionBarButton"
-        height={40}
-        horizontalAlignment="right"
-        marginTop={8}
-        text="mdi-close"
-        variant="text"
-        visibility={filter?.length > 0 ? 'visible' : 'hidden'}
-        width={40}
-        on:tap={() => clearSearch()} /> -->
+    <gridlayout columns="*,auto" verticalAlignment="center">
+        <textfield
+            bind:this={searchTF}
+            col={0}
+            autocapitalizationType="none"
+            hint={lc('search')}
+            paddingRight={90}
+            placeholder={lc('search')}
+            returnKeyType="search"
+            variant="outline"
+            on:returnPress={blurTextField}
+            on:textChange={(e) => onTextChanged(e['value'])} />
+        <stacklayout col={1} orientation="horizontal" verticalAlignment="center" marginLeft={-40}>
+            <mdbutton
+                class="actionBarButton"
+                height={36}
+                text="mdi-filter"
+                variant="text"
+                color={filtersVisible || hasActiveFilters() ? colorPrimary : colorOnSurface}
+                on:tap={showFilters} />
+            <mdbutton
+                class="actionBarButton"
+                height={36}
+                text="mdi-close"
+                variant="text"
+                visibility={filter?.length > 0 ? 'visible' : 'hidden'}
+                on:tap={() => clearSearch()} />
+        </stacklayout>
+    </gridlayout>
 </gridlayout>
+
+<SearchFilters bind:this={searchFilters} onApplyFilters={onApplyFilters} />
