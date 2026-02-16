@@ -48,5 +48,7 @@
     "auto_scan_delay_desc": "întârziere înainte de începe automat scanarea la documentele descoperite",
     "auto_scan_distance_threshold": "prag de distanță",
     "autoscan": "auto scanare",
-    "autoscan_settings": "setări auto scranare"
+    "autoscan_settings": "setări auto scranare",
+    "batch_preview": "Batch Preview",
+    "confirm_cancel_batch": "are you sure you want to cancel? Your captured pages will be lost."
 }

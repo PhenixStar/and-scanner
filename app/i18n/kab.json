@@ -121,5 +121,7 @@
     "value": "azal",
     "version": "Lqem",
     "webdav_server": "Aqeddac n WebDAV",
-    "wrong_passcode": "Awal n uɛeddi d arameɣtu"
+    "wrong_passcode": "Awal n uɛeddi d arameɣtu",
+    "batch_preview": "Batch Preview",
+    "confirm_cancel_batch": "are you sure you want to cancel? Your captured pages will be lost."
 }
