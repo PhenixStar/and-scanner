@@ -193,8 +193,12 @@
                 indicesToDelete.forEach((index) => {
                     pages.splice(index, 1);
                 });
+                // Exit selection mode after deletion
+                selectionMode = false;
                 nbSelected = 0;
                 refreshItems();
+                // Refresh the collection view to reflect changes
+                collectionView?.nativeView?.refreshVisibleItems();
             }
         } catch (err) {
             showError(err);
@@ -328,7 +332,6 @@
             title={nbSelected ? lc('selected', nbSelected) : (documentName || lc('batch_preview'))}>
             {#if !nbSelected}
                 <mdbutton class="actionBarButton" text={selectionMode ? 'mdi-checkbox-marked' : 'mdi-checkbox-blank-outline'} variant="text" on:tap={toggleSelectionMode} />
-                <mdbutton class="actionBarButton" text="mdi-delete" variant="text" on:tap={deleteSelectedPages} />
             {/if}
         </CActionBar>
 
